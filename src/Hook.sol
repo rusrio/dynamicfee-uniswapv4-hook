@@ -9,6 +9,7 @@ import {PoolKey} from "@uniswap/v4-core/src/types/PoolKey.sol";
 import {PoolId, PoolIdLibrary} from "@uniswap/v4-core/src/types/PoolId.sol";
 import {BalanceDelta} from "@uniswap/v4-core/src/types/BalanceDelta.sol";
 import {BeforeSwapDelta, BeforeSwapDeltaLibrary} from "@uniswap/v4-core/src/types/BeforeSwapDelta.sol";
+import {console} from "lib/forge-std/src/console.sol";
 
 contract Counter is BaseHook {
     using PoolIdLibrary for PoolKey;
@@ -18,11 +19,21 @@ contract Counter is BaseHook {
     // a single hook contract should be able to service multiple pools
     // ---------------------------------------------------------------
 
+    struct MarketData {
+        uint256 binanceVolume;
+        uint256 coinbaseVolume;
+        uint256 hyperliquidVolume;
+    }
+
     mapping(PoolId => uint256 count) public beforeSwapCount;
     mapping(PoolId => uint256 count) public afterSwapCount;
 
     mapping(PoolId => uint256 count) public beforeAddLiquidityCount;
     mapping(PoolId => uint256 count) public beforeRemoveLiquidityCount;
+
+    address marketStateBot;
+
+    MarketData marketData;
 
     constructor(IPoolManager _poolManager) BaseHook(_poolManager) {}
 
@@ -49,12 +60,21 @@ contract Counter is BaseHook {
     // NOTE: see IHooks.sol for function documentation
     // -----------------------------------------------
 
-    function _beforeSwap(address, PoolKey calldata key, SwapParams calldata, bytes calldata)
+    function _beforeSwap(
+        address sender,
+        PoolKey calldata key,
+        SwapParams calldata params,
+        bytes calldata hookData
+        )
         internal
         override
         returns (bytes4, BeforeSwapDelta, uint24)
     {
-        beforeSwapCount[key.toId()]++;
+        MarketData memory md = marketData;
+        console.log("--- HOOK ACTIVADO ---");
+        console.log("Volume in Binance:", md.binanceVolume);
+        console.log("Volume in Coinbase:", md.coinbaseVolume);
+        console.log("Volume in HyperLiquid", md.hyperliquidVolume);
         return (BaseHook.beforeSwap.selector, BeforeSwapDeltaLibrary.ZERO_DELTA, 0);
     }
 
@@ -83,5 +103,14 @@ contract Counter is BaseHook {
     {
         beforeRemoveLiquidityCount[key.toId()]++;
         return BaseHook.beforeRemoveLiquidity.selector;
+    }
+
+    function fetchData() external returns(MarketData data) {
+        updateMarketState();
+    }
+
+    function updateMarketState() public returns(MarketData data) {
+        require(msg.sender == marketStateBot);
+        
     }
 }
